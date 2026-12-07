@@ -13,3 +13,4 @@ __pycache__/
 /v21_results/scored_sessions.csv
 /v21_results/replay_issues.csv
 /v21_results/generalization.png
+/runs/
