@@ -1,4 +1,4 @@
-﻿"""Test account partitioning and L2 shrinkage for logistic regression."""
+"""Test account partitioning and L2 shrinkage for logistic regression."""
 
 import argparse
 from pathlib import Path
@@ -80,7 +80,7 @@ def fit_all(train, validation):
         yield strength, fitted.predict_proba(x_validation)[:, 1], np.linalg.norm(fitted.coef_)
 
 
-def choose_inner_c(train):
+def inner_c_scores(train):
     assigned = train["account_id"].map(balanced_accounts(train, 3))
     ranking = {strength: [] for strength in C_VALUES}
     for fold in range(3):
@@ -88,7 +88,12 @@ def choose_inner_c(train):
         training = train.loc[~assigned.eq(fold)]
         for strength, scores, _ in fit_all(training, validation):
             ranking[strength].append(average_precision_score(validation["label"], scores))
-    return max(C_VALUES, key=lambda strength: np.mean(ranking[strength]))
+    return {strength: float(np.mean(scores)) for strength, scores in ranking.items()}
+
+
+def choose_inner_c(train):
+    means = inner_c_scores(train)
+    return max(means, key=means.get)
 
 
 def run(data_dir, output):

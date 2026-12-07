@@ -17,11 +17,11 @@ Submit a public GitHub repository with incremental commits. [Assignment brief](A
 | Training | 15,368 | 140 | 646 suspicious (4.20%) |
 | Replay stream | 4,430 | 40 | Unavailable |
 
-The datasets cover September–October 2026 UTC with no shared accounts or duplicate session IDs within either file. Valid replay timestamps are ordered.
+The datasets cover Septemberâ€“October 2026 UTC with no shared accounts or duplicate session IDs within either file. Valid replay timestamps are ordered.
 
 ![Class imbalance and missing values](eda_output/01_labels_and_missing.png)
 
-Training has about 23 normal sessions per suspicious session. Sensor consistency is missing in about 4% of both sets. Battery level is missing in 6.54% of train and 7.38% of replay. Eight replay sessions have unexpected field issues, two each with blank timestamps, invalid JSON, blank handshake times, or non-numeric retry counts. [Data quality counts](eda_output/data_quality.csv) · [Training counts by account](eda_output/train_by_account.csv)
+Training has about 23 normal sessions per suspicious session. Sensor consistency is missing in about 4% of both sets. Battery level is missing in 6.54% of train and 7.38% of replay. Eight replay sessions have unexpected field issues, two each with blank timestamps, invalid JSON, blank handshake times, or non-numeric retry counts. [Data quality counts](eda_output/data_quality.csv) Â· [Training counts by account](eda_output/train_by_account.csv)
 
 ![Numeric distributions](eda_output/02_numeric_distributions.png)
 
@@ -61,7 +61,7 @@ Replay in file order, log recoverable field errors, and pass affected fields thr
 
 | Question | Metrics | Interpretation |
 | --- | --- | --- |
-| How well does the model rank suspicious sessions? | **Average Precision (AP)** as the primary metric, positive rate as its reference, and ROC AUC as a secondary metric. Plot precision?recall curves. | Compare ranking quality under class imbalance. Read AP alongside each fold's positive rate. |
+| How well does the model rank suspicious sessions? | **Average Precision (AP)** as the primary metric, positive rate as its reference, and ROC AUC as a secondary metric. Plot precision-recall curves. | Compare ranking quality under class imbalance. Read AP alongside each fold's positive rate. |
 | How many positives can reviewers find with limited capacity? | Precision, recall, and positive counts in the top **1%, 5%, and 10%** of validation sessions by score. Compute each budget within each fold. | Show how many flagged sessions are genuinely positive and how many positives the budget misses. These budgets are illustrative. |
 | Do the engineered features add value? | Paired M2 minus M1 differences in AP and recall at the 5% budget. Report each fold, plus the mean and standard deviation. | Check whether the gain holds across unseen-account folds. |
 | Does performance vary across conditions? | Positive counts, prevalence, and AP by connection type and by whether either routinely missing feature is absent. | Treat slices as exploratory and flag low positive support. Skip AP where a slice contains only one class. |
@@ -91,11 +91,11 @@ Record the exact Python and dependency versions from the clean Linux run. Verify
 
 | Model | Mean AP | AP standard deviation | Mean ROC AUC | Recall at top 5% |
 | --- | ---: | ---: | ---: | ---: |
-| M0 | 0.0428 | 0.0366 | 0.5000 | ? |
+| M0 | 0.0428 | 0.0366 | 0.5000 | N/A |
 | M1 | 0.7190 | 0.3310 | 0.9455 | 0.7071 |
 | M2 | 0.7103 | 0.3061 | 0.9493 | 0.6913 |
 
-All five validation folds had disjoint accounts and both classes. Positive counts ranged from 13 to 299 per fold. M2 improved AP in two folds and reduced mean AP by about 0.009. The benchmark gives no consistent evidence that the engineered features improve ranking. The exported M2 artifact exercises all four raw-field transformations in the replay, while M1 remains the stronger baseline on the primary metric. [Per-fold metrics](experiment_output/fold_metrics.csv) ? [Slice metrics](experiment_output/slice_metrics.csv)
+All five validation folds had disjoint accounts and both classes. Positive counts ranged from 13 to 299 per fold. M2 improved AP in two folds and reduced mean AP by about 0.009. The benchmark gives no consistent evidence that the engineered features improve ranking. The original M2 artifact exercised all four raw-field transformations in replay. M1 scored higher on AP in this baseline comparison. [Per-fold metrics](experiment_output/fold_metrics.csv). [Slice metrics](experiment_output/slice_metrics.csv)
 
 ![Grouped benchmark results](experiment_output/benchmark_results.png)
 
@@ -103,17 +103,25 @@ The M2 replay produced 4,430 valid scores in input order and scored all eight af
 
 ![Replay score distribution and affected sessions](experiment_output/replay_results.png)
 
-## Data treatment trial
+## v2 - Data treatment trial
 
 ![Changes in AP and Recall at 5% relative to M2](data_research/treatment_comparison.png)
 
-No treatment consistently improved both metrics across the three splits. We kept M2.
+No treatment consistently improved both metrics across the three splits. We kept M2. [Full v2 research report](data_research.md)
 
 ## Account and time generalization
 
 ![Positive support and logistic regression regularization by split](generalization_results/generalization.png)
 
-Balanced account folds contained 118?158 positives, compared with 13?299 originally. Inner-fold L2 selection improved AP and Recall@5% in all three protocols. On future sessions from unseen accounts, AP rose from 0.799 to 0.836. This is a same-dataset stress test. [Protocol and results](generalization.md)
+Balanced account folds contained 118 to 158 positives, compared with 13 to 299 originally. Inner-fold L2 selection improved AP and Recall@5% in all three protocols. On future sessions from unseen accounts, AP rose from 0.799 to 0.836. This is a same-dataset stress test. [Protocol and results](generalization.md)
+
+## v2.1 - Account-grouped L2 selection
+
+![Paired AP and Recall at 5% changes versus M2](v21_results/regularization_comparison.png)
+
+The artifact selects `C` by mean AP over three account-disjoint training folds, then refits M2 on all labelled sessions. The selected value was `C=0.1`. Nested evaluation improved mean AP and Recall@5% in all three protocols. On later sessions from unseen accounts, AP rose from 0.7987 to 0.8361, and Recall@5% rose from 78.67% to 81.83%.
+
+Replay scored all 4,430 sessions in order, including all eight with field issues. These results support adopting v2.1 on this branch. Generalization to an independent dataset remains unverified. [Benchmark](v21_results/nested_summary.csv) ? [Replay checks](v21_results/replay_metrics.json)
 
 ## Reproduce the analysis
 
@@ -123,9 +131,10 @@ Run from the directory containing this report. Supply your copies of `sessions_t
 python -m pip install -r requirements-experiments.txt
 python eda.py
 python eval.py benchmark
-python eda.py --train M2
-python eval.py replay
-python visualize.py
+python eda.py --train M2 --select-c
+python eval.py replay --output-dir v21_results
+python generalization.py --output-dir v21_results
+python visualize.py --v21-dir v21_results
 ```
 
 The experiment was run on Windows with Python 3.13.3 using the pinned dependencies above. The planned clean Linux run has yet to be verified.

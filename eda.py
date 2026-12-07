@@ -109,7 +109,7 @@ def plot_categorical(train, stream, output):
     save(fig, output, "03_categorical_distributions.png")
 
 
-def train_model(data_dir, artifact, name, treatment=None):
+def train_model(data_dir, artifact, name, treatment=None, select_c=False):
     from time import perf_counter
 
     from joblib import dump
@@ -119,11 +119,24 @@ def train_model(data_dir, artifact, name, treatment=None):
     train = pd.read_csv(data_dir / "sessions_train.csv")
     start = perf_counter()
     pipeline = make_model(name, treatment)
+    configuration = f"{name}+{treatment}" if treatment else name
+    selection = {}
+    if select_c:
+        from generalization import inner_c_scores
+
+        selection = inner_c_scores(train)
+        strength = max(selection, key=selection.get)
+        pipeline.set_params(logisticregression__C=strength)
+        configuration = "M2-v2.1"
+        print(f"Grouped validation AP by C: {selection}", flush=True)
+        print(f"Selected C={strength:g}", flush=True)
     pipeline.fit(train, train["label"])
     elapsed = perf_counter() - start
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    configuration = f"{name}+{treatment}" if treatment else name
-    dump({"configuration": configuration, "pipeline": pipeline, "train_seconds": elapsed}, artifact)
+    dump({
+        "configuration": configuration, "pipeline": pipeline, "train_seconds": elapsed,
+        "C": pipeline.named_steps["logisticregression"].C, "selection_ap": selection,
+    }, artifact)
     print(f"Trained {configuration} on {len(train):,} sessions in {elapsed:.2f}s. Saved {artifact}")
 
 
@@ -134,10 +147,14 @@ def main():
     parser.add_argument("--train", choices=["M1", "M2"], help="Fit and export a model")
     parser.add_argument("--treatment", choices=["log", "missing", "spline", "combined"],
                         help="Apply a research data treatment during training")
+    parser.add_argument("--select-c", action="store_true",
+                        help="Select M2 L2 regularization using three account-disjoint folds")
     parser.add_argument("--artifact", type=Path, default=ROOT / "artifacts" / "model.joblib")
     args = parser.parse_args()
+    if args.select_c and (args.train != "M2" or args.treatment):
+        parser.error("--select-c requires --train M2 without --treatment")
     if args.train:
-        train_model(args.data_dir, args.artifact, args.train, args.treatment)
+        train_model(args.data_dir, args.artifact, args.train, args.treatment, args.select_c)
         return
     if args.treatment:
         parser.error("--treatment requires --train")

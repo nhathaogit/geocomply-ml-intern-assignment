@@ -10,3 +10,6 @@ __pycache__/
 /experiment_output/oof_predictions.csv
 /experiment_output/replay_issues.csv
 /experiment_output/scored_sessions.csv
+/v21_results/scored_sessions.csv
+/v21_results/replay_issues.csv
+/v21_results/generalization.png

@@ -114,12 +114,40 @@ def generalization_chart(directory):
     plt.close(fig)
 
 
+def regularization_chart(directory):
+    folds = pd.read_csv(directory / "fold_metrics.csv")
+    labels = {
+        "original": "Original grouped",
+        "balanced": "Balanced by account",
+        "forward_balanced": "Future + unseen account",
+    }
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.5), layout="constrained")
+    baseline = folds.loc[folds["C"].eq(1)].set_index(["protocol", "fold"])
+    tuned = folds.loc[folds["inner_selected"]].set_index(["protocol", "fold"])
+    for ax, metric, title in zip(axes, ["ap", "top_5_recall"], ["Average precision", "Recall at top 5%"]):
+        changes = (tuned[metric] - baseline[metric]) * 100
+        for row, (protocol, label) in enumerate(labels.items()):
+            points = changes.loc[protocol].to_numpy()
+            ax.scatter(points, np.full(len(points), row), color="#33658a", alpha=.65)
+            ax.scatter(points.mean(), row, color="#c35b32", marker="D", zorder=3)
+        ax.axvline(0, color="gray", linewidth=1)
+        ax.set(title=title, xlabel="v2.1 minus baseline (percentage points)",
+               yticks=range(len(labels)), yticklabels=list(labels.values()))
+    fig.suptitle("Account-grouped L2 selection   |   Circles: folds   Diamonds: means")
+    fig.savefig(directory / "regularization_comparison.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=ROOT / "experiment_output")
     parser.add_argument("--research-dir", type=Path, help="Plot data-treatment benchmark results")
     parser.add_argument("--generalization-dir", type=Path, help="Plot split and shrinkage results")
+    parser.add_argument("--v21-dir", type=Path, help="Plot baseline versus nested L2 selection")
     args = parser.parse_args()
+    if args.v21_dir:
+        regularization_chart(args.v21_dir)
+        return
     if args.generalization_dir:
         generalization_chart(args.generalization_dir)
         return
