@@ -117,7 +117,7 @@ Balanced account folds contained 118 to 158 positives, compared with 13 to 299 o
 
 ## v2.1 - Account-grouped L2 selection
 
-![Paired AP and Recall at 5% changes versus M2](v21_results/regularization_comparison.png)
+![v1 versus v2.1 mean AP and Recall at 5% across the same validation protocols](v21_results/regularization_comparison.png)
 
 The artifact selects `C` by mean AP over three account-disjoint training folds, then refits M2 on all labelled sessions. The selected value was `C=0.1`. Nested evaluation improved mean AP and Recall@5% in all three protocols. On later sessions from unseen accounts, AP rose from 0.7987 to 0.8361, and Recall@5% rose from 78.67% to 81.83%.
 
