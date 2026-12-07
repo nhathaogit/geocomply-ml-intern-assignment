@@ -109,7 +109,7 @@ def plot_categorical(train, stream, output):
     save(fig, output, "03_categorical_distributions.png")
 
 
-def train_model(data_dir, artifact, name):
+def train_model(data_dir, artifact, name, treatment=None):
     from time import perf_counter
 
     from joblib import dump
@@ -118,12 +118,13 @@ def train_model(data_dir, artifact, name):
 
     train = pd.read_csv(data_dir / "sessions_train.csv")
     start = perf_counter()
-    pipeline = make_model(name)
+    pipeline = make_model(name, treatment)
     pipeline.fit(train, train["label"])
     elapsed = perf_counter() - start
     artifact.parent.mkdir(parents=True, exist_ok=True)
-    dump({"configuration": name, "pipeline": pipeline, "train_seconds": elapsed}, artifact)
-    print(f"Trained {name} on {len(train):,} sessions in {elapsed:.2f}s. Saved {artifact}")
+    configuration = f"{name}+{treatment}" if treatment else name
+    dump({"configuration": configuration, "pipeline": pipeline, "train_seconds": elapsed}, artifact)
+    print(f"Trained {configuration} on {len(train):,} sessions in {elapsed:.2f}s. Saved {artifact}")
 
 
 def main():
@@ -131,11 +132,15 @@ def main():
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "eda_output")
     parser.add_argument("--train", choices=["M1", "M2"], help="Fit and export a model")
+    parser.add_argument("--treatment", choices=["log", "missing", "spline", "combined"],
+                        help="Apply a research data treatment during training")
     parser.add_argument("--artifact", type=Path, default=ROOT / "artifacts" / "model.joblib")
     args = parser.parse_args()
     if args.train:
-        train_model(args.data_dir, args.artifact, args.train)
+        train_model(args.data_dir, args.artifact, args.train, args.treatment)
         return
+    if args.treatment:
+        parser.error("--treatment requires --train")
     train = pd.read_csv(args.data_dir / "sessions_train.csv")
     stream = pd.read_csv(args.data_dir / "stream_sessions.csv")
     numeric = train.drop(columns="label").select_dtypes(include="number").columns.tolist()
