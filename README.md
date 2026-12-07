@@ -1,4 +1,4 @@
-﻿# GeoComply session risk scoring
+# GeoComply session risk scoring
 
 This assignment trains a lightweight model to score suspicious sessions and replays sessions one at a time. The repository includes the fitted v2.1 artifact and aggregate experiment results. The assignment CSVs and per-session outputs are kept local.
 
@@ -15,7 +15,7 @@ make run
 
 For data stored elsewhere, run `make run DATA_DIR=/path/to/your/csv-directory`. If your Python 3.13 executable is named differently, pass `PYTHON=python3` to `make setup`.
 
-The command uses [the checked-in model](artifacts/model.joblib) and prints a JSON summary. With the supplied stream, expect **4,430 scores** in input order, **zero invalid scores** and **eight scored sessions with field issues**. Results are written to `runs/replay/scored_sessions.csv`, `replay_issues.csv` and `replay_metrics.json` in the same directory. The scorer uses CPU and loads the model once.
+The command uses [the checked-in model](artifacts/model.joblib) and prints a JSON summary. With the supplied stream, expect **4,430 scores** in input order, **zero invalid scores** and **eight scored sessions with field issues**. Results are written to `runs/replay/scored_sessions.csv`, `replay_issues.csv` and `replay_metrics.json` in the same directory. The scorer uses CPU and loads the model once. Setup and replay were verified from a clean Ubuntu (WSL) checkout with Python 3.13.7.
 
 On Windows PowerShell, the equivalent commands from the checkout are:
 

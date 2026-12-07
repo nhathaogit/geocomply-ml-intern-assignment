@@ -85,7 +85,7 @@ Keep fold-level results and validation session counts alongside aggregates. Repo
 | Dependencies | Use NumPy, pandas and scikit-learn for training and scoring, and Matplotlib for EDA. Pin the full dependency set after the first successful run. |
 | Entry points | `make setup` installs dependencies, `make train` reproduces the artifact, and `make run` replays the stream using the supplied artifact. Resolve paths relative to the project and document any overrides in the README. |
 
-Record the exact Python and dependency versions from the clean Linux run. Verify that `make setup` followed by `make run` produces the expected scores from a fresh checkout. Training and replay should work locally after setup. This is the target environment pending verification.
+A fresh Ubuntu (WSL) checkout using Python 3.13.7 completed `make setup` and `make run` with the pinned dependencies. The replay produced all 4,430 valid scores in input order and scored all eight affected sessions.
 
 ## Experiment results
 
@@ -137,4 +137,4 @@ python generalization.py --output-dir v21_results
 python visualize.py --v21-dir v21_results
 ```
 
-The experiment was run on Windows with Python 3.13.3 using the pinned dependencies above. The planned clean Linux run has yet to be verified.
+The experiment was run on Windows with Python 3.13.3 using the pinned dependencies above. Setup and replay were also verified from a clean Ubuntu (WSL) checkout with Python 3.13.7.
