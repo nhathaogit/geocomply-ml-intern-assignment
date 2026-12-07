@@ -1,0 +1,19 @@
+{
+  "model": "M2",
+  "input_sessions": 4430,
+  "scored_sessions": 4430,
+  "duplicate_ids": 0,
+  "input_order_matches": true,
+  "invalid_scores": 0,
+  "affected_sessions": 8,
+  "affected_sessions_scored": 8,
+  "model_load_seconds": 0.01429139997344464,
+  "replay_seconds": 48.343709300039336,
+  "peak_process_memory_mib": 144.0546875,
+  "platform": "Windows-11-10.0.26200-SP0",
+  "python": "3.13.3",
+  "logical_cpu_count": 16,
+  "sessions_per_second": 91.63550054683941,
+  "scoring_p50_ms": 9.926249971613288,
+  "scoring_p95_ms": 15.110975044080988
+}

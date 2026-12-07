@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+/data/*
+!/data/.gitkeep
+/sessions_train.csv
+/stream_sessions.csv
+/eda_output/train_by_account.csv
+/experiment_output/fold_assignments.csv
+/experiment_output/oof_predictions.csv
+/experiment_output/replay_issues.csv
+/experiment_output/scored_sessions.csv
