@@ -109,55 +109,40 @@ def plot_categorical(train, stream, output):
     save(fig, output, "03_categorical_distributions.png")
 
 
-def train_model(data_dir, artifact, name, treatment=None, select_c=False):
+def train_model(data_dir, artifact):
     from time import perf_counter
 
     from joblib import dump
 
+    from generalization import inner_c_scores
     from model import make_model
 
     train = pd.read_csv(data_dir / "sessions_train.csv")
     start = perf_counter()
-    pipeline = make_model(name, treatment)
-    configuration = f"{name}+{treatment}" if treatment else name
-    selection = {}
-    if select_c:
-        from generalization import inner_c_scores
-
-        selection = inner_c_scores(train)
-        strength = max(selection, key=selection.get)
-        pipeline.set_params(logisticregression__C=strength)
-        configuration = "M2-v2.1"
-        print(f"Grouped validation AP by C: {selection}", flush=True)
-        print(f"Selected C={strength:g}", flush=True)
+    selection = inner_c_scores(train)
+    strength = max(selection, key=selection.get)
+    pipeline = make_model().set_params(logisticregression__C=strength)
     pipeline.fit(train, train["label"])
     elapsed = perf_counter() - start
     artifact.parent.mkdir(parents=True, exist_ok=True)
     dump({
-        "configuration": configuration, "pipeline": pipeline, "train_seconds": elapsed,
-        "C": pipeline.named_steps["logisticregression"].C, "selection_ap": selection,
+        "configuration": "M2-v2.1", "pipeline": pipeline, "train_seconds": elapsed,
+        "C": strength, "selection_ap": selection,
     }, artifact)
-    print(f"Trained {configuration} on {len(train):,} sessions in {elapsed:.2f}s. Saved {artifact}")
+    print(f"Grouped validation AP by C: {selection}")
+    print(f"Selected C={strength:g}. Trained on {len(train):,} sessions in {elapsed:.2f}s. Saved {artifact}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "eda_output")
-    parser.add_argument("--train", choices=["M1", "M2"], help="Fit and export a model")
-    parser.add_argument("--treatment", choices=["log", "missing", "spline", "combined"],
-                        help="Apply a research data treatment during training")
-    parser.add_argument("--select-c", action="store_true",
-                        help="Select M2 L2 regularization using three account-disjoint folds")
+    parser.add_argument("--train", action="store_true", help="Fit and export the final model")
     parser.add_argument("--artifact", type=Path, default=ROOT / "artifacts" / "model.joblib")
     args = parser.parse_args()
-    if args.select_c and (args.train != "M2" or args.treatment):
-        parser.error("--select-c requires --train M2 without --treatment")
     if args.train:
-        train_model(args.data_dir, args.artifact, args.train, args.treatment, args.select_c)
+        train_model(args.data_dir, args.artifact)
         return
-    if args.treatment:
-        parser.error("--treatment requires --train")
     train = pd.read_csv(args.data_dir / "sessions_train.csv")
     stream = pd.read_csv(args.data_dir / "stream_sessions.csv")
     numeric = train.drop(columns="label").select_dtypes(include="number").columns.tolist()

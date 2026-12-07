@@ -8,10 +8,10 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction import DictVectorizer
-from sklearn.impute import MissingIndicator, SimpleImputer
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, SplineTransformer, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
 
 NUMERIC = (
     "handshake_ms retry_count sensor_consistency session_duration_s scan_duration_ms "
@@ -22,11 +22,6 @@ CATEGORICAL = ["connection_type", "os_family", "app_build_channel"]
 VERSION = re.compile(r"gcapp(?:[\s/\-]+v?)(\d+)\.(\d+)\.(\d+)", re.I)
 OS = re.compile(r"\bos_[a-z]+\b", re.I)
 CHANNEL = re.compile(r"\b(?:stable|beta|internal)\b", re.I)
-MODELS = ("M1", "M2")
-DATA_TREATMENTS = ("log", "missing", "spline", "combined")
-LOG_COLUMNS = ["handshake_ms", "session_duration_s", "step_ratio"]
-SPLINE_COLUMNS = ["handshake_ms", "retry_count", "sensor_consistency"]
-MISSING_COLUMNS = ["sensor_consistency", "battery_level"]
 
 
 def finite_number(value):
@@ -97,47 +92,19 @@ def engineered_features(frame):
             zip(frame.to_dict("records"), timestamps)]
 
 
-def log_nonnegative(values):
-    return np.log1p(np.where(values >= 0, values, np.nan))
-
-
-def make_model(name, treatment=None):
-    if name not in MODELS or treatment not in (None, *DATA_TREATMENTS):
-        raise ValueError(f"Unknown model or treatment: {name}, {treatment}")
-    numeric = NUMERIC.copy()
-    transformers = [
-        ("categorical", make_pipeline(SimpleImputer(strategy="constant", fill_value="(missing)"),
-                                      OneHotEncoder(handle_unknown="ignore")), CATEGORICAL),
-    ]
-    if treatment in ("log", "combined"):
-        transformers.append((
-            "log_numeric",
-            make_pipeline(FunctionTransformer(log_nonnegative), SimpleImputer(strategy="median"),
-                          StandardScaler()),
-            LOG_COLUMNS,
-        ))
-        numeric = [column for column in numeric if column not in LOG_COLUMNS]
-    if treatment in ("missing", "combined"):
-        transformers.append(("missing", MissingIndicator(features="all"), MISSING_COLUMNS))
-    if treatment in ("spline", "combined"):
-        transformers.append((
-            "spline",
-            make_pipeline(SimpleImputer(strategy="median"),
-                          SplineTransformer(n_knots=4, degree=2, knots="quantile",
-                                            extrapolation="constant", include_bias=False),
-                          StandardScaler()),
-            SPLINE_COLUMNS,
-        ))
-    transformers.append(("numeric", make_pipeline(SimpleImputer(strategy="median"),
-                                                  StandardScaler()), numeric))
-    # Retain the original transformer order for the M1/M2 controls.
-    if treatment is None:
-        transformers.reverse()
-    structured = make_pipeline(FunctionTransformer(structured_features), ColumnTransformer(transformers))
-    features = [("structured", structured, NUMERIC + CATEGORICAL)]
-    if name == "M2":
-        engineered = make_pipeline(FunctionTransformer(engineered_features), DictVectorizer(),
-                                   StandardScaler(with_mean=False))
-        features.append(("engineered", engineered,
-                         ["sensor_payload", "granted_permissions", "event_ts", "client_ua"]))
-    return make_pipeline(ColumnTransformer(features), LogisticRegression(solver="liblinear", max_iter=1000))
+def make_model():
+    structured = make_pipeline(
+        FunctionTransformer(structured_features),
+        ColumnTransformer([
+            ("numeric", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), NUMERIC),
+            ("categorical", make_pipeline(SimpleImputer(strategy="constant", fill_value="(missing)"),
+                                          OneHotEncoder(handle_unknown="ignore")), CATEGORICAL),
+        ]),
+    )
+    engineered = make_pipeline(FunctionTransformer(engineered_features), DictVectorizer(),
+                               StandardScaler(with_mean=False))
+    features = ColumnTransformer([
+        ("structured", structured, NUMERIC + CATEGORICAL),
+        ("engineered", engineered, ["sensor_payload", "granted_permissions", "event_ts", "client_ua"]),
+    ])
+    return make_pipeline(features, LogisticRegression(solver="liblinear", max_iter=1000))

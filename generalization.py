@@ -1,19 +1,38 @@
 """Test account partitioning and L2 shrinkage for logistic regression."""
 
 import argparse
+import math
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.metrics import average_precision_score, brier_score_loss, log_loss
+from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold
 
-from eval import evaluate_fold
 from model import make_model
 
 ROOT = Path(__file__).resolve().parent
 C_VALUES = (0.01, 0.1, 1.0, 10.0)
+BUDGETS = (0.01, 0.05, 0.10)
+
+
+def evaluate_fold(validation, fold, scores):
+    labels = validation["label"].to_numpy()
+    ranking = np.argsort(-scores, kind="stable")
+    result = {
+        "fold": fold, "accounts": validation["account_id"].nunique(),
+        "sessions": len(labels), "positives": labels.sum(), "prevalence": labels.mean(),
+        "ap": average_precision_score(labels, scores), "roc_auc": roc_auc_score(labels, scores),
+    }
+    for budget in BUDGETS:
+        prefix = f"top_{int(budget * 100)}"
+        alerts = math.ceil(len(labels) * budget)
+        true_positives = labels[ranking[:alerts]].sum()
+        result.update({f"{prefix}_alerts": alerts, f"{prefix}_positives_found": true_positives,
+                       f"{prefix}_precision": true_positives / alerts,
+                       f"{prefix}_recall": true_positives / labels.sum()})
+    return result
 
 
 def balanced_accounts(data, n_folds):
@@ -69,7 +88,7 @@ def verify_split(train, validation):
 
 def fit_all(train, validation):
     verify_split(train, validation)
-    pipeline = make_model("M2")
+    pipeline = make_model()
     prep = pipeline.named_steps["columntransformer"]
     classifier = pipeline.named_steps["logisticregression"]
     labels = train["label"]
@@ -106,13 +125,13 @@ def run(data_dir, output):
             selected = choose_inner_c(train)
             for strength, scores, norm in fit_all(train, test):
                 labels = test["label"]
-                metrics = evaluate_fold(test, fold, "M2", scores)
+                metrics = evaluate_fold(test, fold, scores)
                 rows.append({
                     "protocol": protocol, "C": strength, "inner_selected": strength == selected,
                     "train_sessions": len(train), "train_positives": int(train["label"].sum()),
                     "coefficient_l2_norm": norm, "brier": brier_score_loss(labels, scores),
                     "log_loss": log_loss(labels, scores),
-                    **{k: v for k, v in metrics.items() if k != "model"},
+                    **metrics,
                 })
         print(f"Finished {protocol}", flush=True)
 
@@ -131,7 +150,7 @@ def run(data_dir, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "generalization_results")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "runs" / "v21")
     args = parser.parse_args()
     run(args.data_dir, args.output_dir)
 

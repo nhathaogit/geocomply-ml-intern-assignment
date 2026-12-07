@@ -1,4 +1,4 @@
-"""Evaluate fixed account-grouped folds, or verify a fitted model on replay."""
+"""Score an input stream and verify replay coverage."""
 
 import argparse
 import csv
@@ -12,95 +12,10 @@ from time import perf_counter
 import numpy as np
 import pandas as pd
 from joblib import load
-from sklearn.metrics import average_precision_score, roc_auc_score
-from sklearn.model_selection import StratifiedGroupKFold
 
-from model import MODELS, finite_number, make_model, parse_sensors
+from model import finite_number, parse_sensors
 
 ROOT = Path(__file__).resolve().parent
-BUDGETS = (0.01, 0.05, 0.10)
-
-
-def evaluate_fold(validation, fold, name, scores):
-    labels = validation["label"].to_numpy()
-    ranking = np.argsort(-scores, kind="stable")
-    result = {
-        "fold": fold, "model": name, "accounts": validation["account_id"].nunique(),
-        "sessions": len(labels), "positives": labels.sum(), "prevalence": labels.mean(),
-        "ap": average_precision_score(labels, scores), "roc_auc": roc_auc_score(labels, scores),
-    }
-    for budget in BUDGETS:
-        prefix = f"top_{int(budget * 100)}"
-        alerts = math.ceil(len(labels) * budget)
-        true_positives = labels[ranking[:alerts]].sum()
-        result.update({f"{prefix}_alerts": alerts, f"{prefix}_positives_found": true_positives,
-                       f"{prefix}_precision": true_positives / alerts,
-                       f"{prefix}_recall": true_positives / labels.sum()})
-    return result
-
-
-def evaluate_slices(predictions):
-    rows = []
-    for (fold, name), part in predictions.groupby(["fold", "model"]):
-        for feature in ("connection_type", "routinely_missing"):
-            for value, group in part.groupby(feature, dropna=False):
-                labels = group["label"]
-                rows.append({
-                    "fold": fold, "model": name, "feature": feature, "value": value,
-                    "sessions": len(group), "positives": labels.sum(),
-                    "prevalence": labels.mean(), "low_positive_support": labels.sum() < 10,
-                    "ap": average_precision_score(labels, group["score"])
-                    if labels.nunique() == 2 else np.nan,
-                })
-    return pd.DataFrame(rows)
-
-
-def benchmark(data_dir, output):
-    data = pd.read_csv(data_dir / "sessions_train.csv")
-    labels, groups = data["label"], data["account_id"]
-    splitter = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)
-    folds, metrics, predictions = [], [], []
-    for fold, (train, validation) in enumerate(splitter.split(data, labels, groups), 1):
-        if set(groups.iloc[train]) & set(groups.iloc[validation]) or labels.iloc[validation].nunique() != 2:
-            raise ValueError(f"Invalid account or label coverage in fold {fold}")
-        held_out = data.iloc[validation]
-        assignments = held_out[["session_id", "account_id", "label"]].assign(fold=fold)
-        folds.append(assignments)
-        for name in ("M0", *MODELS):
-            start = perf_counter()
-            if name == "M0":
-                scores = np.full(len(validation), labels.iloc[train].mean())
-            else:
-                pipeline = make_model(name)
-                pipeline.fit(data.iloc[train], labels.iloc[train])
-                scores = pipeline.predict_proba(held_out)[:, 1]
-            elapsed = perf_counter() - start
-            metrics.append(evaluate_fold(held_out, fold, name, scores) | {"fit_and_score_seconds": elapsed})
-            predictions.append(assignments.assign(
-                model=name, score=scores, connection_type=held_out["connection_type"],
-                routinely_missing=held_out[["sensor_consistency", "battery_level"]].isna().any(axis=1),
-            ))
-        print(f"Fold {fold}: {len(validation):,} sessions, {labels.iloc[validation].sum()} positives")
-
-    assignments = pd.concat(folds).sort_index()
-    if len(assignments) != len(data) or not assignments["session_id"].is_unique:
-        raise ValueError("Fold assignments must cover each input session exactly once")
-    assignments.to_csv(output / "fold_assignments.csv", index=False)
-    results = pd.DataFrame(metrics)
-    results.to_csv(output / "fold_metrics.csv", index=False)
-    oof = pd.concat(predictions, ignore_index=True)
-    oof.to_csv(output / "oof_predictions.csv", index=False)
-    evaluate_slices(oof).to_csv(output / "slice_metrics.csv", index=False)
-    measured = ["ap", "roc_auc", *(f"top_{int(b * 100)}_{m}"
-                                    for b in BUDGETS for m in ("precision", "recall"))]
-    summary = results.groupby("model")[measured].agg(["mean", "std"])
-    summary.columns = ["_".join(column) for column in summary.columns]
-    summary.to_csv(output / "benchmark_summary.csv")
-    paired = results.pivot(index="fold", columns="model", values=["ap", "top_5_recall"])
-    (paired.xs("M2", axis=1, level="model") - paired.xs("M1", axis=1, level="model")).to_csv(
-        output / "paired_differences.csv"
-    )
-    print(summary[["ap_mean", "ap_std", "roc_auc_mean", "top_5_recall_mean"]].round(4))
 
 
 def peak_memory_mib():
@@ -193,16 +108,13 @@ def replay(data_dir, output, artifact):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["benchmark", "replay"], nargs="?", default="benchmark")
+    parser.add_argument("mode", choices=["replay"], nargs="?", default="replay")
     parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "experiment_output")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "runs" / "replay")
     parser.add_argument("--artifact", type=Path, default=ROOT / "artifacts" / "model.joblib")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    if args.mode == "replay":
-        replay(args.data_dir, args.output_dir, args.artifact)
-    else:
-        benchmark(args.data_dir, args.output_dir)
+    replay(args.data_dir, args.output_dir, args.artifact)
 
 
 if __name__ == "__main__":

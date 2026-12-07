@@ -43,11 +43,11 @@ A single worker preserves file order and limits in-flight work to one session. R
 
 ## Retrain or benchmark
 
-Place both `sessions_train.csv` and `stream_sessions.csv` in `data/`, then run:
+Place `sessions_train.csv` in `data/`, then run:
 
 ```sh
 make benchmark
 make train
 ```
 
-The benchmark writes metrics and figures to `runs/benchmark/` and `runs/v21/`. Training replaces the local artifact at `artifacts/model.joblib`. Set `ARTIFACT=runs/model.joblib` to save a separate candidate. The replay only needs `stream_sessions.csv`. [Assignment brief](ASSIGNMENT.md)
+The benchmark writes metrics and figures to `runs/v21/`. Training replaces the local artifact at `artifacts/model.joblib`. Set `ARTIFACT=runs/model.joblib` to save a separate candidate. The replay only needs `stream_sessions.csv`. [Assignment brief](ASSIGNMENT.md)
