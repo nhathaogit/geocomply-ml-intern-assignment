@@ -103,6 +103,18 @@ The M2 replay produced 4,430 valid scores in input order and scored all eight af
 
 ![Replay score distribution and affected sessions](experiment_output/replay_results.png)
 
+## Data treatment trial
+
+![Changes in AP and Recall at 5% relative to M2](data_research/treatment_comparison.png)
+
+No treatment consistently improved both metrics across the three splits. We kept M2.
+
+## Account and time generalization
+
+![Positive support and logistic regression regularization by split](generalization_results/generalization.png)
+
+Balanced account folds contained 118?158 positives, compared with 13?299 originally. Inner-fold L2 selection improved AP and Recall@5% in all three protocols. On future sessions from unseen accounts, AP rose from 0.799 to 0.836. This is a same-dataset stress test. [Protocol and results](generalization.md)
+
 ## Reproduce the analysis
 
 Run from the directory containing this report. Supply your copies of `sessions_train.csv` and `stream_sessions.csv` in `data/`, or pass `--data-dir PATH` to the data-dependent commands. The repository includes the trained artifact and aggregate results. Raw data and session-level outputs stay local.

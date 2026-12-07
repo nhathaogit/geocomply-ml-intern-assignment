@@ -88,11 +88,41 @@ def research_chart(directory):
     plt.close(fig)
 
 
+def generalization_chart(directory):
+    folds = pd.read_csv(directory / "fold_metrics.csv")
+    fixed = pd.read_csv(directory / "fixed_c_summary.csv")
+    labels = {
+        "original": "Original grouped",
+        "balanced": "Balanced by account",
+        "forward_balanced": "Future + unseen account",
+    }
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4), layout="constrained")
+    for protocol, label in labels.items():
+        reference = folds[folds["protocol"].eq(protocol) & folds["C"].eq(1)]
+        axes[0].plot(reference["fold"], reference["positives"], "o-", label=label)
+        curve = fixed[fixed["protocol"].eq(protocol)]
+        axes[1].plot(curve["C"], curve["ap"], "o-", label=label)
+        axes[2].plot(curve["C"], curve["top_5_recall"], "o-", label=label)
+    axes[0].set(title="Positive support by fold", xlabel="Fold", ylabel="Positive sessions",
+                xticks=range(1, 6))
+    for ax, metric in zip(axes[1:], ["Average precision", "Recall at top 5%"]):
+        ax.set(title=metric, xlabel="C (lower means stronger L2)")
+        ax.set_xscale("log")
+        ax.axvline(1, color="gray", linestyle=":", linewidth=1)
+    axes[0].legend(fontsize=8)
+    fig.savefig(directory / "generalization.png", dpi=150)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=ROOT / "experiment_output")
     parser.add_argument("--research-dir", type=Path, help="Plot data-treatment benchmark results")
+    parser.add_argument("--generalization-dir", type=Path, help="Plot split and shrinkage results")
     args = parser.parse_args()
+    if args.generalization_dir:
+        generalization_chart(args.generalization_dir)
+        return
     if args.research_dir:
         research_chart(args.research_dir)
         return
